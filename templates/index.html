@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Build Wise</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        body { background: var(--tg-theme-bg-color, #1e1e1e); color: var(--tg-theme-text-color, #fff); padding: 16px; font-family: sans-serif; }
+        .card { background: #2b2b2b; padding: 12px; margin-bottom: 10px; border-radius: 10px; cursor: pointer; }
+        .loader { text-align: center; padding: 20px; }
+    </style>
+</head>
+<body>
+    <h2>Build Wise (тест)</h2>
+    <div id="container"><div class="loader">Загрузка...</div></div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.ready();
+        tg.expand();
+
+        async function loadBuilds() {
+            const container = document.getElementById('container');
+            try {
+                const response = await fetch('/api/builds?goal=games');
+                const builds = await response.json();
+                container.innerHTML = '';
+                if (builds.length === 0) {
+                    container.innerHTML = '<p>Нет сборок</p>';
+                    return;
+                }
+                builds.forEach(b => {
+                    const card = document.createElement('div');
+                    card.className = 'card';
+                    card.innerHTML = `<strong>${b.name}</strong><br>💰 ${b.price_rub}₽`;
+                    container.appendChild(card);
+                });
+            } catch (e) {
+                container.innerHTML = '<p style="color:red">Ошибка загрузки</p>';
+                console.error(e);
+            }
+        }
+
+        loadBuilds();
+    </script>
+</body>
+</html>

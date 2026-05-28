@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Build Wise — Подбор ПК</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: linear-gradient(145deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            color: var(--tg-theme-text-color, #f0f0f0);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            padding: 16px;
+            min-height: 100vh;
+        }
+        h2 { text-align: center; margin-bottom: 16px; }
+        .search-box {
+            display: flex;
+            margin-bottom: 12px;
+        }
+        .search-box input {
+            flex: 1;
+            padding: 10px;
+            border-radius: 10px;
+            border: none;
+            background: var(--tg-theme-secondary-bg-color, #2a2a2a);
+            color: var(--tg-theme-text-color, #fff);
+            font-size: 16px;
+        }
+        .tabs {
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+        .tab {
+            background: var(--tg-theme-secondary-bg-color, #2a2a2a);
+            border: none;
+            color: var(--tg-theme-text-color, #fff);
+            padding: 10px 18px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 16px;
+            border-bottom: 2px solid transparent;
+            transition: all 0.3s;
+        }
+        .tab.active {
+            background: var(--tg-theme-button-color, #4ea4f6);
+            border-bottom: 2px solid #4ea4f6;
+        }
+        .cards-container {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .card {
+            background: var(--tg-theme-secondary-bg-color, #2a2a2a);
+            border-radius: 14px;
+            padding: 16px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            cursor: pointer;
+            position: relative;
+            transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .card:active {
+            transform: translateY(-2px) scale(0.98);
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+        }
+        .card img {
+            width: 64px;
+            height: 64px;
+            border-radius: 12px;
+            object-fit: cover;
+            background: #3a3a3a;
+        }
+        .card-info { flex: 1; }
+        .card-info h3 { margin-bottom: 4px; font-size: 17px; }
+        .card-meta { display: flex; gap: 12px; font-size: 14px; }
+        .price {
+            color: #00e676;
+            font-weight: bold;
+            text-shadow: 0 0 10px rgba(0, 230, 118, 0.3);
+        }
+        .rating { color: #ffaa00; }
+        .fps { color: #8ab4f8; }
+        .compare-check {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            width: 24px;
+            height: 24px;
+            accent-color: var(--tg-theme-button-color, #4ea4f6);
+            cursor: pointer;
+            z-index: 2;
+        }
+        .compare-bar {
+            display: none;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 16px;
+        }
+        .compare-bar.active { display: flex; }
+        .compare-btn {
+            background: var(--tg-theme-button-color, #4ea4f6);
+            border: none;
+            color: #fff;
+            padding: 10px 20px;
+            border-radius: 10px;
+            cursor: pointer;
+        }
+        .detail-view { display: none; }
+        .back-btn {
+            background: var(--tg-theme-button-color, #4ea4f6);
+            border: none;
+            color: #fff;
+            padding: 8px 16px;
+            border-radius: 8px;
+            margin-bottom: 16px;
+            cursor: pointer;
+        }
+        .detail-img {
+            width: 100%;
+            max-height: 300px;
+            object-fit: cover;
+            border-radius: 16px;
+            margin-bottom: 16px;
+            background: #2a2a2a;
+        }
+        .loader {
+            text-align: center;
+            padding: 30px;
+            color: #aaa;
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+        .compare-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 16px;
+            background: var(--tg-theme-secondary-bg-color, #2a2a2a);
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        .compare-table th, .compare-table td {
+            padding: 10px 12px;
+            border-bottom: 1px solid #444;
+            text-align: left;
+        }
+        .compare-table th {
+            background: #2a2a2a;
+            position: sticky;
+            top: 0;
+            z-index: 1;
+            font-weight: bold;
+        }
+        .compare-table tr:nth-child(even) td {
+            background: rgba(255,255,255,0.03);
+        }
+        .compare-table td { vertical-align: top; }
+    </style>
+</head>
+<body>
+    <div id="main-view">
+        <h2>Build Wise</h2>
+        <div class="search-box">
+            <input type="text" id="search-input" placeholder="🔍 Поиск по названию или описанию..." autocomplete="off">
+        </div>
+        <div class="tabs">
+            <button class="tab active" data-goal="games">🎮 Игры</button>
+            <button class="tab" data-goal="video">🎬 Монтаж</button>
+            <button class="tab" data-goal="office">📊 Офис</button>
+        </div>
+        <div id="cards-container" class="cards-container"></div>
+        <div id="compare-bar" class="compare-bar">
+            <button id="compare-show-btn" class="compare-btn">📊 Сравнить выбранное</button>
+            <button id="compare-clear-btn" class="compare-btn">🗑 Очистить</button>
+        </div>
+    </div>
+
+    <div id="detail-view" class="detail-view">
+        <button id="back-button" class="back-btn">← Назад</button>
+        <div id="detail-content"></div>
+    </div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.ready();
+        tg.expand();
+
+        let currentGoal = 'games';
+        let allBuilds = [];
+        let compareSet = new Set();
+        let hasFullAccess = false;
+
+        // Проверка доступа по username из Telegram
+        async function checkAccess() {
+            try {
+                const initData = tg.initDataUnsafe;
+                if (initData && initData.user && initData.user.username) {
+                    const username = initData.user.username;
+                    const response = await fetch(`/api/access/${username}`);
+                    const data = await response.json();
+                    hasFullAccess = data.has_access;
+                }
+            } catch (e) {
+                console.error("Ошибка проверки доступа:", e);
+            }
+        }
+
+        // Список компонентов с учётом доступа
+        function getComponentList(components, fullAccess) {
+            if (fullAccess) {
+                return components.map(c => `• ${c}`).join('<br>');
+            } else {
+                const visible = components.slice(0, 2);
+                const hidden = components.length - 2;
+                let list = visible.map(c => `• ${c}`).join('<br>');
+                list += `<br>• ... и еще ${hidden} компонентов`;
+                list += '<br><br>🔓 <i>Полный список доступен после получения доступа</i>';
+                return list;
+            }
+        }
+
+        // Окно с инструкцией по получению доступа
+        function showAccessInfo() {
+            const overlay = document.createElement('div');
+            overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.85);z-index:100;display:flex;align-items:center;justify-content:center;padding:20px;';
+            
+            const card = document.createElement('div');
+            card.style.cssText = 'background:#1a1a2e;border-radius:16px;padding:24px;max-width:360px;width:100%;border:1px solid rgba(255,255,255,0.1);';
+            
+            const username = tg.initDataUnsafe?.user?.username || 'ваш_username';
+            
+            card.innerHTML = `
+                <h3 style="text-align:center;margin-bottom:16px;">🔓 Полный доступ</h3>
+                <p style="margin-bottom:12px;">Для просмотра всех комплектующих:</p>
+                <p style="margin-bottom:8px;">1️⃣ Переведите <b>50₽</b> на карту:</p>
+                <p style="background:#2a2a2a;padding:8px;border-radius:8px;text-align:center;margin-bottom:12px;font-family:monospace;">89250232318 (Сбербанк/Тбанк)</p>
+                <p style="margin-bottom:8px;">2️⃣ В комментарии укажите:</p>
+                <p style="background:#2a2a2a;padding:8px;border-radius:8px;text-align:center;margin-bottom:12px;font-family:monospace;">@${username}</p>
+                <p style="margin-bottom:16px;color:#aaa;">3️⃣ Доступ откроется в течение 24 часов</p>
+                <button onclick="this.parentElement.parentElement.remove()" 
+                        style="width:100%;padding:10px;background:#4ea4f6;color:#fff;border:none;border-radius:10px;cursor:pointer;font-size:16px;">
+                        Понятно
+                </button>
+            `;
+            
+            overlay.appendChild(card);
+            document.body.appendChild(overlay);
+            
+            overlay.addEventListener('click', function(e) {
+                if (e.target === overlay) overlay.remove();
+            });
+        }
+
+        // Загрузка сборок
+        async function loadBuilds(goal) {
+            const container = document.getElementById('cards-container');
+            container.innerHTML = '<div class="loader">Загрузка...</div>';
+            try {
+                const response = await fetch(`/api/builds?goal=${goal}`);
+                allBuilds = await response.json();
+                renderFilteredBuilds();
+            } catch (e) {
+                container.innerHTML = '<p style="text-align:center; color:red;">Ошибка загрузки</p>';
+                console.error(e);
+            }
+        }
+
+        // Фильтрация и отрисовка карточек
+        function renderFilteredBuilds() {
+            const searchText = document.getElementById('search-input').value.toLowerCase();
+            const filtered = allBuilds.filter(b =>
+                b.name.toLowerCase().includes(searchText) ||
+                b.description.toLowerCase().includes(searchText)
+            );
+            const container = document.getElementById('cards-container');
+            container.innerHTML = '';
+            if (filtered.length === 0) {
+                container.innerHTML = '<p style="text-align:center; color:#888;">Нет сборок</p>';
+                return;
+            }
+            filtered.forEach(b => {
+                const card = document.createElement('div');
+                card.className = 'card';
+                const imgHtml = b.image_id
+                    ? `<img src="/api/photo/${b.image_id}" alt="${b.name}" onerror="this.style.display='none'">`
+                    : `<div style="width:64px;height:64px;background:#3a3a3a;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:24px;">🖥️</div>`;
+
+                card.innerHTML = `
+                    ${imgHtml}
+                    <div class="card-info">
+                        <h3>${b.name}</h3>
+                        <div class="card-meta">
+                            <span class="price">💰 ${b.price_rub}₽</span>
+                            ${b.fps_estimate ? `<span class="fps">🎮 ${b.fps_estimate} FPS</span>` : ''}
+                            <span class="rating">⭐ ${b.rating}</span>
+                        </div>
+                    </div>
+                `;
+
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.className = 'compare-check';
+                checkbox.checked = compareSet.has(b.id);
+                checkbox.addEventListener('change', (e) => {
+                    if (e.target.checked) {
+                        compareSet.add(b.id);
+                    } else {
+                        compareSet.delete(b.id);
+                    }
+                    updateCompareBar();
+                });
+                card.appendChild(checkbox);
+
+                card.addEventListener('click', (e) => {
+                    if (e.target.tagName === 'INPUT') return;
+                    showDetail(b.id);
+                });
+
+                container.appendChild(card);
+            });
+            updateCompareBar();
+        }
+
+        function updateCompareBar() {
+            const bar = document.getElementById('compare-bar');
+            const btn = document.getElementById('compare-show-btn');
+            if (compareSet.size >= 2) {
+                bar.classList.add('active');
+                btn.textContent = `📊 Сравнить выбранное (${compareSet.size})`;
+            } else {
+                bar.classList.remove('active');
+            }
+        }
+
+        document.getElementById('search-input').addEventListener('input', renderFilteredBuilds);
+
+        document.querySelectorAll('.tab').forEach(tab => {
+            tab.addEventListener('click', function() {
+                document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+                this.classList.add('active');
+                currentGoal = this.dataset.goal;
+                compareSet.clear();
+                updateCompareBar();
+                loadBuilds(currentGoal);
+            });
+        });
+
+        // Детальный просмотр
+        async function showDetail(id) {
+            document.getElementById('main-view').style.display = 'none';
+            document.getElementById('detail-view').style.display = 'block';
+            const content = document.getElementById('detail-content');
+            content.innerHTML = '<div class="loader">Загрузка...</div>';
+            try {
+                const response = await fetch(`/api/build/${id}`);
+                const build = await response.json();
+                let html = '';
+                if (build.image_id) {
+                    html += `<img src="/api/photo/${build.image_id}" class="detail-img" alt="${build.name}" onerror="this.style.display='none'">`;
+                }
+                html += `<h2>${build.name}</h2>`;
+                html += `<p style="margin-bottom:8px;">Цель: ${build.goal}</p>`;
+                html += `<p class="price" style="font-size:20px;">💰 ${build.price_rub}₽</p>`;
+                if (build.fps_estimate) html += `<p class="fps">🎮 ${build.fps_estimate} FPS</p>`;
+                html += `<p class="rating">⭐ ${build.rating}</p>`;
+                html += `<p style="margin-top:12px; color:#ccc;">📝 ${build.description}</p>`;
+                html += `<h4 style="margin-top:16px;">🔧 Комплектующие:</h4>`;
+                html += `<p>${getComponentList(build.components, hasFullAccess)}</p>`;
+
+                if (!hasFullAccess) {
+                    html += `<button onclick="showAccessInfo()" 
+                             style="display:block;width:100%;margin-top:12px;padding:10px;background:#4ea4f6;color:#fff;border:none;border-radius:10px;cursor:pointer;font-size:16px;">
+                             🔓 Получить полный доступ
+                             </button>`;
+                }
+
+                content.innerHTML = html;
+            } catch (e) {
+                content.innerHTML = '<p style="color:red;">Ошибка загрузки</p>';
+            }
+        }
+
+        document.getElementById('back-button').addEventListener('click', () => {
+            document.getElementById('detail-view').style.display = 'none';
+            document.getElementById('main-view').style.display = 'block';
+        });
+
+        // Сравнение
+        document.getElementById('compare-show-btn').addEventListener('click', async () => {
+            if (compareSet.size < 2) return;
+            const ids = Array.from(compareSet).join(',');
+            try {
+                const resp = await fetch(`/api/compare?ids=${ids}`);
+                const data = await resp.json();
+                if (data.length < 2) {
+                    tg.showAlert('Недостаточно данных для сравнения');
+                    return;
+                }
+
+                let minPrice = Infinity, maxFps = -1, maxRating = -1;
+                data.forEach(b => {
+                    if (b.price_rub < minPrice) minPrice = b.price_rub;
+                    if (b.fps_estimate > maxFps) maxFps = b.fps_estimate;
+                    if (b.rating > maxRating) maxRating = b.rating;
+                });
+
+                let html = '<h3 style="text-align:center;">📊 Сравнение сборок</h3>';
+                html += '<div style="overflow-x:auto;"><table class="compare-table">';
+                html += '<thead><tr><th>Характеристика</th>';
+                data.forEach(b => html += `<th>${b.name}</th>`);
+                html += '</tr></thead><tbody>';
+
+                const rows = [
+                    ['💰 Цена', 'price_rub', '₽', (v) => v === minPrice ? 'color:#4caf50;font-weight:bold;' : ''],
+                    ['🎮 FPS', 'fps_estimate', '', (v) => v === maxFps ? 'color:#8ab4f8;font-weight:bold;' : ''],
+                    ['⭐ Рейтинг', 'rating', '', (v) => v === maxRating ? 'color:#ffaa00;font-weight:bold;' : ''],
+                    ['📌 Цель', 'goal', '', () => '']
+                ];
+
+                rows.forEach(([label, field, suffix, styleFn]) => {
+                    html += '<tr><td>' + label + '</td>';
+                    data.forEach(b => {
+                        let val = b[field];
+                        if (field === 'price_rub') val = val + ' ₽';
+                        if (field === 'rating') val = '⭐ ' + val;
+                        const style = styleFn ? styleFn(b[field]) : '';
+                        html += `<td style="${style}">${val || '—'}</td>`;
+                    });
+                    html += '</tr>';
+                });
+
+                html += '<tr><td>🔧 Комплектующие</td>';
+                data.forEach(b => {
+                    html += '<td style="font-size:13px;">' +
+                        b.components.map(c => '• ' + c).join('<br>') +
+                        '</td>';
+                });
+                html += '</tr>';
+
+                html += '</tbody></table></div>';
+                html += '<button class="back-btn" style="margin:16px auto;display:block;" onclick="document.getElementById(\'main-view\').style.display=\'block\'; document.getElementById(\'compare-view\').style.display=\'none\';">← Назад</button>';
+
+                let compareDiv = document.getElementById('compare-view');
+                if (!compareDiv) {
+                    compareDiv = document.createElement('div');
+                    compareDiv.id = 'compare-view';
+                    compareDiv.style.display = 'none';
+                    document.body.appendChild(compareDiv);
+                }
+                compareDiv.innerHTML = html;
+                document.getElementById('main-view').style.display = 'none';
+                compareDiv.style.display = 'block';
+            } catch (e) {
+                tg.showAlert('Ошибка при сравнении');
+            }
+        });
+
+        document.getElementById('compare-clear-btn').addEventListener('click', () => {
+            compareSet.clear();
+            renderFilteredBuilds();
+        });
+
+        // Инициализация
+        async function init() {
+            await checkAccess();
+            loadBuilds(currentGoal);
+        }
+
+        init();
+    </script>
+</body>
+</html>
