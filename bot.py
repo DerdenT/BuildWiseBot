@@ -48,6 +48,7 @@ class ProposeStates(StatesGroup):
     goal = State()
     budget_min = State()
     budget_max = State()
+    name = State()
     components = State()
     photo = State()
 
@@ -215,8 +216,8 @@ async def main():
             "🔓 <b>Получение полного доступа</b>\n"
             "━━━━━━━━━━━━━━━━\n\n"
             "Для получения доступа ко всем сборкам:\n\n"
-            "1️⃣ Переведите <b>50₽</b> на карту:\n"
-            "<code>89250232318</code> (Сбербанк/Тбанк)\n\n"
+            "1️⃣ Переведите <b>100₽</b> на карту:\n"
+            "<code>2200 7000 0000 0000</code> (Сбербанк)\n\n"
             "2️⃣ В комментарии к переводу укажите:\n"
             f"<code>@{callback.from_user.username or callback.from_user.id}</code>\n\n"
             "3️⃣ Доступ будет открыт в течение 24 часов\n\n"
@@ -265,9 +266,17 @@ async def main():
             await message.answer("❌ Максимальный бюджет должен быть не меньше минимального. Повторите ввод.")
             return
         await state.update_data(budget_max=max_budget)
+        await state.set_state(ProposeStates.name)
+        await message.answer("✏️ Введите <b>название</b> вашей сборки:", parse_mode="HTML")
+
+    @dp.message(ProposeStates.name, F.text)
+    async def propose_name(message: Message, state: FSMContext):
+        name = message.text.strip()
+        if len(name) < 2:
+            await message.answer("❌ Название должно содержать хотя бы 2 символа. Повторите ввод.")
+            return
+        await state.update_data(name=name)
         await state.set_state(ProposeStates.components)
-        
-        # Шаблон для заполнения
         template = (
             "🔧 <b>Заполните список комплектующих по шаблону:</b>\n\n"
             "<i>Скопируйте текст ниже, вставьте в поле ввода и замените на свои данные:</i>\n\n"
@@ -292,7 +301,6 @@ async def main():
     async def propose_components(message: Message, state: FSMContext):
         text = message.text.strip()
         lines = [line for line in text.split('\n') if line.strip() and ':' in line]
-        
         if len(lines) < 3:
             await message.answer(
                 "⚠️ Пожалуйста, заполните хотя бы 3 пункта из шаблона.\n"
@@ -300,7 +308,6 @@ async def main():
                 parse_mode="HTML"
             )
             return
-        
         await state.update_data(components=text)
         await state.set_state(ProposeStates.photo)
         await message.answer("📸 При желании отправьте фото вашей сборки или нажмите /skip, чтобы пропустить.")
@@ -313,6 +320,7 @@ async def main():
             user_id=message.from_user.id,
             username=message.from_user.username or str(message.from_user.id),
             goal=data['goal'],
+            name=data['name'],
             budget_min=data['budget_min'],
             budget_max=data['budget_max'],
             components=data['components'],
@@ -323,6 +331,7 @@ async def main():
             f"━━━━━━━━━━━━━━━━\n"
             f"👤 От: @{message.from_user.username or message.from_user.id}\n"
             f"🎯 Цель: {data['goal']}\n"
+            f"✏️ Название: {data['name']}\n"
             f"💰 Бюджет: {data['budget_min']} – {data['budget_max']}₽\n"
             f"━━━━━━━━━━━━━━━━\n"
             f"🔧 {data['components'][:200]}{'...' if len(data['components']) > 200 else ''}"
@@ -342,6 +351,7 @@ async def main():
             user_id=message.from_user.id,
             username=message.from_user.username or str(message.from_user.id),
             goal=data['goal'],
+            name=data['name'],
             budget_min=data['budget_min'],
             budget_max=data['budget_max'],
             components=data['components'],
@@ -352,6 +362,7 @@ async def main():
             f"━━━━━━━━━━━━━━━━\n"
             f"👤 От: @{message.from_user.username or message.from_user.id}\n"
             f"🎯 Цель: {data['goal']}\n"
+            f"✏️ Название: {data['name']}\n"
             f"💰 Бюджет: {data['budget_min']} – {data['budget_max']}₽\n"
             f"━━━━━━━━━━━━━━━━\n"
             f"🔧 {data['components'][:200]}{'...' if len(data['components']) > 200 else ''}"
@@ -480,7 +491,6 @@ async def main():
         build_id = int(parts[1])
         rating = int(parts[2])
         user_id = callback.from_user.id
-
         current_rating = await db.get_user_rating(user_id, build_id)
         if current_rating == rating:
             await db.delete_user_rating(user_id, build_id)
@@ -491,7 +501,6 @@ async def main():
             new_user_rating = rating
             avg = await db.get_average_rating(build_id)
             await safe_answer(callback, f"Ваша оценка: {'★' * rating}. Средний рейтинг: {avg}", show_alert=True)
-
         build = await db.get_build_by_id(build_id)
         if build:
             has_access = await db.has_full_access(user_id, callback.from_user.username or "")
@@ -557,6 +566,7 @@ async def main():
             f"━━━━━━━━━━━━━━━━\n"
             f"👤 От: @{prop['username']}\n"
             f"🎯 Цель: {prop['goal']}\n"
+            f"✏️ Название: {prop['name']}\n"
             f"💰 Бюджет: {prop['budget_min']} – {prop['budget_max']}₽\n"
             f"━━━━━━━━━━━━━━━━\n"
             f"🔧 Комплектующие:\n{prop['components']}"
@@ -590,7 +600,7 @@ async def main():
         components_json = json.dumps(components_list, ensure_ascii=False)
         await db.add_build(
             goal=prop['goal'],
-            name=f"Сборка от @{prop['username']}",
+            name=prop['name'],
             description="Пользовательская сборка",
             price=prop['budget_max'],
             fps=0,
@@ -598,20 +608,19 @@ async def main():
             components=components_json
         )
         await db.update_proposal_status(prop_id, 'approved')
-        
         if prop['user_id']:
             try:
                 await bot.send_message(
                     prop['user_id'],
                     f"✅ <b>Ваша сборка одобрена!</b>\n\n"
                     f"🎯 Цель: {prop['goal']}\n"
+                    f"✏️ Название: {prop['name']}\n"
                     f"💰 Бюджет: {prop['budget_min']} – {prop['budget_max']}₽\n\n"
-                    f"Теперь она доступна в каталоге под названием <b>«Сборка от @{prop['username']}»</b>.",
+                    f"Теперь она доступна в каталоге.",
                     parse_mode="HTML"
                 )
             except Exception:
                 pass
-        
         try:
             await callback.message.edit_text("✅ Предложение одобрено и добавлено в сборки.", reply_markup=kb.admin_main())
         except TelegramBadRequest:
@@ -629,17 +638,16 @@ async def main():
         if not prop:
             await safe_answer(callback, "Не найдено", show_alert=True)
             return
-        
         await state.update_data(
             reject_prop_id=prop_id,
             reject_user_id=prop['user_id'],
             reject_goal=prop['goal'],
+            reject_name=prop['name'],
             reject_budget_min=prop['budget_min'],
             reject_budget_max=prop['budget_max'],
             reject_username=prop['username']
         )
         await state.set_state(AccessStates.waiting_for_reject_comment)
-        
         await callback.message.edit_text(
             "📝 <b>Введите причину отклонения:</b>\n\n"
             "<i>Этот комментарий будет отправлен пользователю.</i>",
@@ -652,24 +660,23 @@ async def main():
     async def reject_proposal_with_comment(message: Message, state: FSMContext):
         if not is_admin(message.from_user.id):
             return
-        
         data = await state.get_data()
         prop_id = data.get('reject_prop_id')
         user_id = data.get('reject_user_id')
         goal = data.get('reject_goal')
+        name = data.get('reject_name')
         budget_min = data.get('reject_budget_min')
         budget_max = data.get('reject_budget_max')
         username = data.get('reject_username')
         comment = message.text.strip()
-        
         await db.update_proposal_status(prop_id, 'rejected')
-        
         if user_id:
             try:
                 await message.bot.send_message(
                     user_id,
                     f"❌ <b>Ваша сборка отклонена</b>\n\n"
                     f"🎯 Цель: {goal}\n"
+                    f"✏️ Название: {name}\n"
                     f"💰 Бюджет: {budget_min} – {budget_max}₽\n\n"
                     f"📝 <b>Комментарий администратора:</b>\n"
                     f"<i>{comment}</i>\n\n"
@@ -678,7 +685,6 @@ async def main():
                 )
             except Exception:
                 pass
-        
         await message.answer(f"❌ Предложение #{prop_id} отклонено. Пользователь @{username} уведомлён.", reply_markup=kb.admin_main())
         await state.clear()
 
@@ -941,12 +947,8 @@ async def main():
         if not is_admin(message.from_user.id):
             return
         username = message.text.strip().replace("@", "")
-        user = await db.get_user_by_username(username)
-        if user:
-            await db.deactivate_full_access(user['user_id'])
-            await message.answer(f"❌ Доступ для @{username} удален.", reply_markup=kb.admin_main())
-        else:
-            await message.answer(f"⚠️ Пользователь @{username} не найден.", reply_markup=kb.admin_access_keyboard())
+        await db.deactivate_full_access(username)
+        await message.answer(f"❌ Доступ для @{username} удалён.", reply_markup=kb.admin_main())
         await state.clear()
 
     # ---------- Админ-статистика ----------
@@ -959,10 +961,10 @@ async def main():
         text = (
             "📈 <b>Статистика бота</b>\n"
             "━━━━━━━━━━━━━━━━\n"
-            f"🖥 Сборок: <b>{stats['total_builds']}</b>\n"
-            f"📩 Предложений: <b>{stats['total_proposals']}</b>\n"
-            f"🛒 Заказов: <b>{stats['total_orders']}</b>\n"
-            f"👥 Покупателей: <b>{stats['unique_buyers']}</b>\n"
+            f"🖥 Сборок в каталоге: <b>{stats['total_builds']}</b>\n"
+            f"📩 Ожидают проверки: <b>{stats['total_proposals']}</b>\n"
+            f"🔓 Активных доступов: <b>{stats['total_orders']}</b>\n"
+            f"👥 Пользователей с доступом: <b>{stats['unique_buyers']}</b>\n"
             f"💰 Выручка: <b>{stats['total_revenue']}₽</b>\n"
             "━━━━━━━━━━━━━━━━"
         )

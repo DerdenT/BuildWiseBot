@@ -22,6 +22,7 @@ async def init_db():
                 user_id INTEGER,
                 username TEXT,
                 goal TEXT,
+                name TEXT,
                 budget_min INTEGER,
                 budget_max INTEGER,
                 components TEXT,
@@ -44,6 +45,14 @@ async def init_db():
                 build_id INTEGER NOT NULL,
                 rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
                 PRIMARY KEY (user_id, build_id)
+            )
+        ''')
+        await db.execute('''
+            CREATE TABLE IF NOT EXISTS full_access (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER,
+                username TEXT,
+                activated_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )
         ''')
         await db.commit()
@@ -105,12 +114,12 @@ async def delete_build(build_id: int):
         await db.execute("DELETE FROM builds WHERE id=?", (build_id,))
         await db.commit()
 
-async def add_proposal(user_id, username, goal, budget_min, budget_max, components, image_id=None):
+async def add_proposal(user_id, username, goal, name, budget_min, budget_max, components, image_id=None):
     async with aiosqlite.connect(DB_NAME) as db:
         await db.execute('''
-            INSERT INTO proposals (user_id, username, goal, budget_min, budget_max, components, image_id)
-            VALUES (?,?,?,?,?,?,?)
-        ''', (user_id, username, goal, budget_min, budget_max, components, image_id))
+            INSERT INTO proposals (user_id, username, goal, name, budget_min, budget_max, components, image_id)
+            VALUES (?,?,?,?,?,?,?,?)
+        ''', (user_id, username, goal, name, budget_min, budget_max, components, image_id))
         await db.commit()
 
 async def get_pending_proposals():
@@ -166,22 +175,29 @@ async def get_user_rating(user_id: int, build_id: int) -> int | None:
         row = await cursor.fetchone()
         return row[0] if row else None
 
+async def delete_user_rating(user_id: int, build_id: int):
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute(
+            "DELETE FROM build_ratings WHERE user_id=? AND build_id=?",
+            (user_id, build_id)
+        )
+        await db.commit()
+
 async def get_admin_stats() -> dict:
     async with aiosqlite.connect(DB_NAME) as db:
         cur = await db.execute("SELECT COUNT(*) FROM builds")
         total_builds = (await cur.fetchone())[0]
 
-        cur = await db.execute("SELECT COUNT(*) FROM proposals")
+        cur = await db.execute("SELECT COUNT(*) FROM proposals WHERE status='pending'")
         total_proposals = (await cur.fetchone())[0]
 
-        cur = await db.execute("SELECT COUNT(*) FROM orders")
+        cur = await db.execute("SELECT COUNT(*) FROM full_access")
         total_orders = (await cur.fetchone())[0]
 
-        cur = await db.execute("SELECT COUNT(DISTINCT user_id) FROM orders")
+        cur = await db.execute("SELECT COUNT(DISTINCT user_id) FROM full_access WHERE user_id != 0")
         unique_buyers = (await cur.fetchone())[0]
 
-        cur = await db.execute("SELECT SUM(amount) FROM orders")
-        total_revenue = (await cur.fetchone())[0] or 0
+        total_revenue = total_orders * 100
 
         return {
             "total_builds": total_builds,
@@ -190,27 +206,36 @@ async def get_admin_stats() -> dict:
             "unique_buyers": unique_buyers,
             "total_revenue": total_revenue
         }
+
+# ---------- Полный доступ ----------
 async def has_full_access(user_id: int, username: str = "") -> bool:
     async with aiosqlite.connect(DB_NAME) as db:
-        # Проверяем и по user_id, и по username
         cursor = await db.execute(
-            "SELECT user_id FROM full_access WHERE user_id=? OR username=?",
+            "SELECT id FROM full_access WHERE user_id=? OR username=?",
             (user_id, username)
         )
         row = await cursor.fetchone()
         return row is not None
-# ---------- Полный доступ ----------
+
 async def activate_full_access(user_id: int, username: str):
     async with aiosqlite.connect(DB_NAME) as db:
-        await db.execute('''
-            INSERT OR REPLACE INTO full_access (user_id, username)
-            VALUES (?,?)
-        ''', (user_id, username))
+        cursor = await db.execute("SELECT id FROM full_access WHERE username=?", (username,))
+        existing = await cursor.fetchone()
+        if existing:
+            await db.execute("UPDATE full_access SET user_id=? WHERE username=?", (user_id, username))
+        else:
+            await db.execute(
+                "INSERT INTO full_access (user_id, username) VALUES (?,?)",
+                (user_id, username)
+            )
         await db.commit()
 
-async def deactivate_full_access(user_id: int):
+async def deactivate_full_access(user_id_or_username):
     async with aiosqlite.connect(DB_NAME) as db:
-        await db.execute("DELETE FROM full_access WHERE user_id=?", (user_id,))
+        if isinstance(user_id_or_username, int):
+            await db.execute("DELETE FROM full_access WHERE user_id=?", (user_id_or_username,))
+        else:
+            await db.execute("DELETE FROM full_access WHERE username=?", (user_id_or_username,))
         await db.commit()
 
 async def get_full_access_users():
@@ -220,7 +245,6 @@ async def get_full_access_users():
         return await cursor.fetchall()
 
 async def get_user_by_username(username: str):
-    """Поиск пользователя в таблице full_access по username (не Telegram ID)."""
     async with aiosqlite.connect(DB_NAME) as db:
         db.row_factory = aiosqlite.Row
         cursor = await db.execute(
@@ -228,20 +252,3 @@ async def get_user_by_username(username: str):
             (username,)
         )
         return await cursor.fetchone()
-async def get_user_rating(user_id: int, build_id: int) -> int | None:
-    async with aiosqlite.connect(DB_NAME) as db:
-        cursor = await db.execute(
-            "SELECT rating FROM build_ratings WHERE user_id=? AND build_id=?",
-            (user_id, build_id)
-        )
-        row = await cursor.fetchone()
-        return row[0] if row else None
-
-async def delete_user_rating(user_id: int, build_id: int):
-    """Удаляет оценку пользователя (для сброса)."""
-    async with aiosqlite.connect(DB_NAME) as db:
-        await db.execute(
-            "DELETE FROM build_ratings WHERE user_id=? AND build_id=?",
-            (user_id, build_id)
-        )
-        await db.commit()

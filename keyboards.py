@@ -7,7 +7,7 @@ def main_menu():
         [InlineKeyboardButton(text="🌐 Каталог сборок", web_app=WebAppInfo(url="https://buildwise.ru.tuna.am"))],
         [InlineKeyboardButton(text="✍️ Предложить свою сборку", callback_data="propose")],
         [InlineKeyboardButton(text="🔓 Полный доступ", callback_data="request_access")],
-        [InlineKeyboardButton(text="ℹ️ Справка", callback_data="help")],
+        [InlineKeyboardButton(text="ℹ️ Справка", callback_data="help")]
     ])
 
 def goal_choice():
@@ -41,8 +41,8 @@ def build_detail_keyboard(build_id, price_rub, back_callback="goal_back_games", 
         buttons.append([InlineKeyboardButton(text="🔓 Получить полный доступ", callback_data="request_access")])
     buttons.append([InlineKeyboardButton(text="🔙 К списку", callback_data=back_callback)])
     buttons.append([InlineKeyboardButton(text="📤 Поделиться", switch_inline_query=f"Смотри сборку: {build_link}")])
-    
-    # Звёзды с учётом текущей оценки
+
+    # Звёзды рейтинга
     star_buttons = []
     for i in range(1, 6):
         if user_rating and i <= user_rating:
@@ -51,7 +51,7 @@ def build_detail_keyboard(build_id, price_rub, back_callback="goal_back_games", 
             text = f"{i}☆"
         star_buttons.append(InlineKeyboardButton(text=text, callback_data=f"rate_{build_id}_{i}"))
     buttons.append(star_buttons)
-    
+
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 def admin_main():

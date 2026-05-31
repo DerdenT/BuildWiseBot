@@ -5,8 +5,11 @@ import database as db
 import json
 import aiohttp
 import config
+from aiohttp_socks import ProxyConnector
 
 app = FastAPI()
+
+PROXY_URL = "socks5://sdKF8p:C1sWk3@147.45.87.98:8000"  # ваш прокси
 
 @app.on_event("startup")
 async def startup():
@@ -16,24 +19,21 @@ async def startup():
 async def index():
     return FileResponse("static/index.html")
 
-from aiohttp_socks import ProxyConnector
-
 async def get_telegram_file_url(file_id: str) -> str | None:
     try:
-        connector = ProxyConnector.from_url("socks5://sdKF8p:C1sWk3@147.45.87.98:8000")
-        async with aiohttp.ClientSession(connector=connector) as session:
+        connector = ProxyConnector.from_url(PROXY_URL)
+        timeout = aiohttp.ClientTimeout(total=5)
+        async with aiohttp.ClientSession(connector=connector, timeout=timeout) as session:
             async with session.get(
                 f"https://api.telegram.org/bot{config.BOT_TOKEN}/getFile",
-                params={"file_id": file_id},
-                timeout=aiohttp.ClientTimeout(total=10)
+                params={"file_id": file_id}
             ) as resp:
                 data = await resp.json()
                 if data.get("ok") and data["result"].get("file_path"):
                     file_path = data["result"]["file_path"]
                     return f"https://api.telegram.org/file/bot{config.BOT_TOKEN}/{file_path}"
     except Exception:
-        pass
-    return None
+        return None
 
 @app.get("/api/photo/{file_id}")
 async def get_photo(file_id: str):
@@ -59,7 +59,6 @@ async def get_builds(goal: str = Query("games"), search: str = Query(None)):
             "components": json.loads(b['components']),
             "rating": avg
         }
-        # Фильтрация по поиску (если задан параметр search)
         if search and search.strip():
             search_lower = search.lower()
             if (search_lower not in item['name'].lower() and
@@ -107,3 +106,8 @@ async def compare_builds(ids: str = Query("")):
             "components": json.loads(build['components'])
         })
     return JSONResponse(content=result)
+
+@app.get("/api/access/{username}")
+async def check_access(username: str):
+    user = await db.get_user_by_username(username)
+    return JSONResponse(content={"has_access": user is not None})
